@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GreenHouse — Menaxhimi i Stokut</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,500;9..40,700;9..40,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body,#root{height:100%;width:100%}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#2a3a30;border-radius:9px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes scaleIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}
+@keyframes bellShake{0%{transform:rotate(0)}25%{transform:rotate(12deg)}50%{transform:rotate(-12deg)}75%{transform:rotate(6deg)}100%{transform:rotate(0)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.fu{animation:fadeUp 0.35s ease both}.si{animation:scaleIn 0.2s ease both}
+input,select,textarea{width:100%;padding:10px 14px;border:1.5px solid #2a3a30;border-radius:10px;font-family:'DM Sans';font-size:14px;color:#e8efe9;background:#0c110e;transition:border-color 0.15s;outline:none}
+input:focus,select:focus{border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,0.1)}
+input::placeholder,textarea::placeholder{color:#3d5a45;letter-spacing:normal}
+select option{background:#151d17;color:#e8efe9}
+.rh{transition:background 0.1s}.rh:hover{background:#151d17 !important}
+.nb{display:flex;align-items:center;gap:10px;padding:10px 20px;background:transparent;color:#8fa898;border:none;cursor:pointer;font-family:'DM Sans';font-size:14px;font-weight:500;border-right:2px solid transparent;transition:all 0.15s;width:100%;text-align:left}
+.nb:hover{background:rgba(34,197,94,0.06)}.nb.a{background:rgba(34,197,94,0.08);color:#22c55e;border-right-color:#22c55e}
+.ab{width:30px;height:30px;border-radius:6px;border:1px solid #2a3a30;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#5c7a65;transition:all 0.15s}
+.ab:hover{border-color:#22c55e;color:#22c55e;background:rgba(34,197,94,0.08)}
+.ab.dg:hover{border-color:#ef4444;color:#ef4444;background:rgba(239,68,68,0.08)}
+.gb{width:100%;padding:12px 0;border-radius:10px;border:none;cursor:pointer;color:white;font-family:'DM Sans';font-size:14px;font-weight:600}
+.login-card{transition:all 0.2s;background:#111a14;border:1px solid #1e2e22;border-radius:14px;padding:18px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;text-align:left}
+.login-card:hover{transform:translateY(-3px);box-shadow:0 8px 30px rgba(34,197,94,0.15);border-color:#22c55e}
+.badge{font-size:10px;padding:2px 7px;border-radius:4px;font-weight:700;font-family:'JetBrains Mono'}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useMemo,useCallback,useEffect} = React;
+
+const SK = "gh_stock_v2";
+const load = () => { try { const r=localStorage.getItem(SK); return r?JSON.parse(r):null; } catch(e){return null;} };
+const save = (d) => { try { localStorage.setItem(SK,JSON.stringify(d)); } catch(e){} };
+
+const DEF_TEAM = [
+  {id:1,name:"Admin",pin:"1234",role:"admin",color:"#22c55e",ini:"AD"},
+  {id:2,name:"Mohamed",pin:"1111",role:"punonjës",color:"#06b6d4",ini:"MO"},
+  {id:3,name:"Sophie",pin:"2222",role:"punonjës",color:"#a78bfa",ini:"SO"},
+  {id:4,name:"Karim",pin:"3333",role:"punonjës",color:"#f59e0b",ini:"KA"},
+  {id:5,name:"Julie",pin:"4444",role:"punonjës",color:"#ec4899",ini:"JU"},
+  {id:6,name:"Thomas",pin:"5555",role:"punonjës",color:"#14b8a6",ini:"TH"},
+];
+
+const DEF_PRODUCTS = [
+  {id:1, name:"Poutre bois 24/8", category:"Poutres", pcs:1, unitVol:0.25, unitType:"m³", minPcs:2, priceBuy:180, priceSell:280},
+  {id:2, name:"Panneau OSB 18mm", category:"Panneaux", pcs:0, unitVol:2.98, unitType:"m²", minPcs:10, priceBuy:7.50, priceSell:12},
+  {id:3, name:"Clou 130mm", category:"Quincaillerie", pcs:0, unitVol:0, unitType:"copë", minPcs:500, priceBuy:0.06, priceSell:0.15},
+];
+
+const CATS = ["Poutres","Panneaux","Quincaillerie","Chevrons","Madriers","Planches","Visserie","Accessoires"];
+const UTYPES = ["m³","m²","copë"];
+const ts = () => new Date().toLocaleString("sq-AL",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const fmt = (n,d=2) => Number(n).toLocaleString("sq-AL",{minimumFractionDigits:d,maximumFractionDigits:d});
+const totalVol = (p) => p.unitType==="copë" ? p.pcs : (p.pcs * p.unitVol);
+
+const Ic=({d,size=20,...p})=><svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}>{d}</svg>;
+const IBox=p=><Ic {...p} d={<><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></>}/>;
+const IWarn=p=><Ic {...p} d={<><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></>}/>;
+const IPlus=p=><Ic {...p} d={<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>}/>;
+const ISearch=p=><Ic size={16} {...p} d={<><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></>}/>;
+const IEdit=p=><Ic size={16} {...p} d={<><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></>}/>;
+const ITrash=p=><Ic size={16} {...p} d={<><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></>}/>;
+const IX=p=><Ic {...p} d={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>}/>;
+const IDown=p=><Ic size={15} {...p} d={<><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></>}/>;
+const IUp=p=><Ic size={15} {...p} d={<><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></>}/>;
+const ITruck=p=><Ic {...p} d={<><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></>}/>;
+const IClip=p=><Ic {...p} d={<><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></>}/>;
+const IBar=p=><Ic {...p} d={<><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></>}/>;
+const IEuro=p=><Ic {...p} d={<><line x1="4" y1="10" x2="16" y2="10"/><line x1="4" y1="14" x2="13" y2="14"/><path d="M17.5 4a6.5 6.5 0 010 16"/></>}/>;
+const IUsers=p=><Ic {...p} d={<><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></>}/>;
+const IBell=p=><Ic {...p} d={<><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></>}/>;
+const ILock=p=><Ic {...p} d={<><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></>}/>;
+const ILog=p=><Ic {...p} d={<><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></>}/>;
+const IShield=p=><Ic {...p} d={<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>}/>;
+const IEye=p=><Ic size={16} {...p} d={<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></>}/>;
+const IFile=p=><Ic size={16} {...p} d={<><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></>}/>;
+
+function exportExcel(movements, clientFilter, products) {
+  const data = clientFilter ? movements.filter(m=>m.client===clientFilter) : movements;
+  const rows = data.map(m => {
+    const p = products.find(x=>x.id===m.productId);
+    return {"Data":m.date,"Produkti":m.product,"Lloji":m.type==="in"?"Hyrje":"Dalje","Klienti":m.client||"—","Copë":m.pcs,"Vëllimi/njësi":p?`${fmt(p.unitVol)} ${p.unitType}`:"—","Vëllimi total":m.totalVol?`${fmt(m.totalVol)} ${m.volUnit}`:"—","Stoku i ri (copë)":m.newPcs,"Shënim":m.note||"","Operatori":m.user};
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols']=[{wch:18},{wch:22},{wch:8},{wch:20},{wch:8},{wch:16},{wch:16},{wch:18},{wch:25},{wch:14}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, (clientFilter?`Lëvizjet - ${clientFilter}`:"Të gjitha lëvizjet").slice(0,31));
+  XLSX.writeFile(wb, clientFilter?`GreenHouse_${clientFilter.replace(/\s/g,"_")}_${new Date().toISOString().slice(0,10)}.xlsx`:`GreenHouse_Lëvizjet_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+function exportStock(products) {
+  const rows = products.map(p => {
+    const s = p.pcs===0?"MUNGESË":p.pcs<=p.minPcs?"STOK I ULËT":"OK";
+    return {"Produkti":p.name,"Kategoria":p.category,"Copë në stok":p.pcs,"Vëllimi/copë":p.unitType!=="copë"?Number(p.unitVol):"—","Njësia":p.unitType,"Vëllimi total":p.unitType!=="copë"?Number((p.pcs*p.unitVol).toFixed(4)):"—","Stoku minimal (copë)":p.minPcs,"Statusi":s,"Çmimi blerjes (€)":Number(p.priceBuy),"Çmimi shitjes (€)":Number(p.priceSell),"Vlera stokut blerje (€)":Number((p.pcs*p.priceBuy).toFixed(2)),"Vlera stokut shitje (€)":Number((p.pcs*p.priceSell).toFixed(2))};
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols']=[{wch:24},{wch:14},{wch:16},{wch:14},{wch:8},{wch:14},{wch:18},{wch:12},{wch:14},{wch:14},{wch:20},{wch:20}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Inventari GreenHouse");
+  XLSX.writeFile(wb, `GreenHouse_Inventari_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+function App() {
+  const saved = load();
+  const [user,setUser]=useState(null);
+  const [loginSelect,setLoginSelect]=useState(null);
+  const [pin,setPin]=useState("");
+  const [pinError,setPinError]=useState(false);
+  const [products,setProducts]=useState(saved?.products||DEF_PRODUCTS);
+  const [movements,setMovements]=useState(saved?.movements||[]);
+  const [logs,setLogs]=useState(saved?.logs||[]);
+  const [notifs,setNotifs]=useState(saved?.notifs||[]);
+  const [members,setMembers]=useState(saved?.members||DEF_TEAM);
+  const [search,setSearch]=useState("");
+  const [catFilter,setCatFilter]=useState("Të gjitha");
+  const [tab,setTab]=useState("dashboard");
+  const [modal,setModal]=useState(null);
+  const [selected,setSelected]=useState(null);
+  const [moveType,setMoveType]=useState("in");
+  const [moveQty,setMoveQty]=useState("");
+  const [moveNote,setMoveNote]=useState("");
+  const [moveClient,setMoveClient]=useState("");
+  const [form,setForm]=useState({name:"",category:"Poutres",pcs:0,unitVol:0,unitType:"m³",minPcs:0,priceBuy:0,priceSell:0});
+  const [confirmDel,setConfirmDel]=useState(null);
+  const [showNotifs,setShowNotifs]=useState(false);
+  const [memberForm,setMemberForm]=useState({name:"",pin:"",role:"punonjës"});
+  const [viewProduct,setViewProduct]=useState(null);
+  const [mvClientFilter,setMvClientFilter]=useState("");
+
+  useEffect(()=>{save({products,movements,logs,notifs,members});},[products,movements,logs,notifs,members]);
+
+  const isAdmin=user?.role==="admin";
+  const addLog=useCallback((action,detail)=>{setLogs(prev=>[{id:Date.now(),user:user?.name||"Sistem",action,detail,date:ts()},...prev]);},[user]);
+  const addNotif=useCallback((msg,type="info")=>{setNotifs(prev=>[{id:Date.now(),msg,type,date:ts(),read:false},...prev]);},[]);
+
+  const stats=useMemo(()=>{
+    const low=products.filter(p=>p.pcs>0&&p.pcs<=p.minPcs);
+    const out=products.filter(p=>p.pcs===0);
+    return{totalRef:products.length,low,out,valBuy:products.reduce((s,p)=>s+p.pcs*p.priceBuy,0),valSell:products.reduce((s,p)=>s+p.pcs*p.priceSell,0)};
+  },[products]);
+
+  const filtered=useMemo(()=>products.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())&&(catFilter==="Të gjitha"||p.category===catFilter)),[products,search,catFilter]);
+  const alertCount=stats.low.length+stats.out.length;
+  const unreadNotifs=notifs.filter(n=>!n.read).length;
+  const clients=useMemo(()=>[...new Set(movements.filter(m=>m.client).map(m=>m.client))].sort(),[movements]);
+  const filteredMovements=useMemo(()=>mvClientFilter?movements.filter(m=>m.client===mvClientFilter):movements,[movements,mvClientFilter]);
+
+  const st=(p)=>{
+    if(p.pcs===0) return{l:"Mungesë",c:"#ef4444",bg:"rgba(239,68,68,0.1)"};
+    if(p.pcs<=p.minPcs) return{l:"Stok i ulët",c:"#f59e0b",bg:"rgba(245,158,11,0.1)"};
+    return{l:"OK",c:"#22c55e",bg:"rgba(34,197,94,0.1)"};
+  };
+
+  const openAdd=()=>{setForm({name:"",category:"Poutres",pcs:0,unitVol:0,unitType:"m³",minPcs:0,priceBuy:0,priceSell:0});setModal("add");};
+  const openEdit=(p)=>{if(!isAdmin)return;setForm({...p});setSelected(p);setModal("edit");};
+  const openMove=(p)=>{setSelected(p);setMoveType("in");setMoveQty("");setMoveNote("");setMoveClient("");setModal("move");};
+
+  const saveProduct=()=>{
+    if(!form.name.trim())return;
+    const c={...form,pcs:Number(form.pcs),unitVol:Number(form.unitVol),minPcs:Number(form.minPcs),priceBuy:Number(form.priceBuy),priceSell:Number(form.priceSell)};
+    if(c.unitType==="copë") c.unitVol=0;
+    if(modal==="add"){
+      setProducts([...products,{...c,id:Math.max(0,...products.map(p=>p.id))+1}]);
+      addLog("Shtim produkti",c.name);addNotif(`${user.name} shtoi "${c.name}"`,"success");
+    } else {
+      setProducts(products.map(p=>p.id===selected.id?{...c,id:selected.id}:p));
+      addLog("Modifikim",c.name);
+    }
+    setModal(null);
+  };
+
+  const doMove=()=>{
+    const q=Number(moveQty);if(!q||q<=0)return;
+    const p=products.find(x=>x.id===selected.id);
+    const nPcs=moveType==="in"?p.pcs+q:Math.max(0,p.pcs-q);
+    const tVol=p.unitType!=="copë"?q*p.unitVol:0;
+    setProducts(products.map(x=>x.id===p.id?{...x,pcs:nPcs}:x));
+    const mv={id:Date.now(),product:p.name,productId:p.id,type:moveType,pcs:q,totalVol:tVol,volUnit:p.unitType,newPcs:nPcs,note:moveNote,client:moveClient.trim()||"",date:ts(),user:user.name};
+    setMovements(prev=>[mv,...prev]);
+    const volTxt=p.unitType!=="copë"?` (${fmt(tVol)} ${p.unitType})`:"";
+    addLog(moveType==="in"?"Hyrje":"Dalje",`${p.name}: ${moveType==="in"?"+":"−"}${q} copë${volTxt}${moveClient?` — Klienti: ${moveClient}`:""}`);
+    if(nPcs===0) addNotif(`⚠ MUNGESË: "${p.name}" është 0`,"danger");
+    else if(nPcs<=p.minPcs) addNotif(`⚠ Stok i ulët: "${p.name}" (${nPcs} copë)`,"warning");
+    setModal(null);
+  };
+
+  const doDelete=(id)=>{const p=products.find(x=>x.id===id);setProducts(products.filter(x=>x.id!==id));addLog("Fshirje",p.name);setConfirmDel(null);};
+
+  const addMember=()=>{
+    if(!memberForm.name.trim()||!memberForm.pin.trim())return;
+    const id=Math.max(0,...members.map(m=>m.id))+1;
+    const colors=["#06b6d4","#a78bfa","#f59e0b","#ec4899","#14b8a6","#f97316"];
+    setMembers([...members,{id,name:memberForm.name,pin:memberForm.pin,role:memberForm.role,color:colors[id%colors.length],ini:memberForm.name.slice(0,2).toUpperCase()}]);
+    addLog("Shtim anëtari",memberForm.name);setMemberForm({name:"",pin:"",role:"punonjës"});setModal(null);
+  };
+
+  const removeMember=(id)=>{if(id===user.id)return;const m=members.find(x=>x.id===id);setMembers(members.filter(x=>x.id!==id));addLog("Largim anëtari",m.name);};
+  const handleLogin=(m)=>{if(pin===m.pin){setUser(m);setPinError(false);setPin("");setLoginSelect(null);}else setPinError(true);};
+  const markAllRead=()=>setNotifs(notifs.map(n=>({...n,read:true})));
+  const Label=({children})=><label style={{fontSize:11,fontWeight:600,marginBottom:4,display:"block",color:"#8fa898",textTransform:"uppercase",letterSpacing:0.4}}>{children}</label>;
+  const pMvs=viewProduct?movements.filter(m=>m.productId===viewProduct.id):[];
+
+  if(!user) return (
+    <div style={{minHeight:"100vh",background:"#0c110e",color:"#e8efe9",fontFamily:"'DM Sans',system-ui",display:"flex",alignItems:"center",justifyContent:"center"}}>
+      <div style={{width:"100%",maxWidth:480,padding:"0 20px",animation:"fadeUp 0.5s ease"}}>
+        <div style={{textAlign:"center",marginBottom:40}}>
+          <h1 style={{fontSize:32,fontWeight:800,letterSpacing:-1}}><span style={{color:"#22c55e"}}>Green</span>House</h1>
+          <p style={{color:"#3d5a45",fontSize:13,fontFamily:"'JetBrains Mono'",letterSpacing:2,marginTop:6}}>MENAXHIMI I STOKUT — EKIPI</p>
+        </div>
+        {!loginSelect?(
+          <><p style={{textAlign:"center",color:"#5c7a65",marginBottom:20,fontSize:15}}>Zgjidhni profilin tuaj</p>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+            {members.map(m=>(
+              <button key={m.id} className="login-card" onClick={()=>{setLoginSelect(m);setPin("");setPinError(false);}}>
+                <div style={{width:42,height:42,borderRadius:10,background:`${m.color}18`,color:m.color,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:14,fontFamily:"'JetBrains Mono'",flexShrink:0}}>{m.ini}</div>
+                <div><div style={{fontWeight:700,fontSize:15,color:"#e8efe9"}}>{m.name}</div><div style={{fontSize:11,color:m.color,fontWeight:600,display:"flex",alignItems:"center",gap:4,marginTop:2}}>{m.role==="admin"&&<IShield size={11}/>} {m.role}</div></div>
+              </button>
+            ))}
+          </div></>
+        ):(
+          <div style={{animation:"fadeUp 0.3s ease"}}>
+            <button onClick={()=>{setLoginSelect(null);setPin("");}} style={{background:"none",border:"none",color:"#5c7a65",cursor:"pointer",fontSize:13,fontFamily:"'DM Sans'",marginBottom:20}}>← Kthehu</button>
+            <div style={{textAlign:"center",marginBottom:24}}>
+              <div style={{width:64,height:64,borderRadius:16,background:`${loginSelect.color}18`,color:loginSelect.color,display:"inline-flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:22,fontFamily:"'JetBrains Mono'",marginBottom:12}}>{loginSelect.ini}</div>
+              <h2 style={{fontSize:22,fontWeight:700}}>{loginSelect.name}</h2>
+            </div>
+            <div style={{marginBottom:16}}>
+              <p style={{textAlign:"center",color:"#5c7a65",fontSize:14,marginBottom:10}}>Kodi PIN</p>
+              <input type="password" maxLength={4} value={pin} placeholder="• • • •" onChange={e=>{setPin(e.target.value.replace(/\D/g,""));setPinError(false);}} onKeyDown={e=>{if(e.key==="Enter")handleLogin(loginSelect);}} style={{textAlign:"center",letterSpacing:8,fontSize:16,...(pinError?{borderColor:"#ef4444"}:{})}} autoFocus/>
+              {pinError&&<p style={{color:"#ef4444",fontSize:12,textAlign:"center",marginTop:8}}>PIN i gabuar</p>}
+            </div>
+            <button onClick={()=>handleLogin(loginSelect)} style={{width:"100%",padding:"14px 0",borderRadius:12,border:"none",cursor:"pointer",background:"linear-gradient(135deg,#22c55e,#16a34a)",color:"white",fontFamily:"'DM Sans'",fontSize:15,fontWeight:700}}>
+              <span style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8}}><ILock size={16}/> Hyr</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{minHeight:"100vh",background:"#0c110e",color:"#e8efe9",fontFamily:"'DM Sans',system-ui"}}>
+      <div style={{display:"flex",minHeight:"100vh"}}>
+        <nav style={{width:235,background:"#111a14",borderRight:"1px solid #1e2e22",padding:"16px 0",display:"flex",flexDirection:"column",flexShrink:0,position:"sticky",top:0,height:"100vh"}}>
+          <div style={{padding:"0 20px 20px"}}><span style={{fontWeight:800,fontSize:18,letterSpacing:-0.5}}><span style={{color:"#22c55e"}}>Green</span>House</span><div style={{fontSize:9,fontWeight:600,color:"#3d5a45",letterSpacing:2.5,fontFamily:"'JetBrains Mono'"}}>MENAXHIM STOKU</div></div>
+          <div style={{height:1,background:"#1e2e22",margin:"0 16px 10px"}}/>
+          {[
+            {id:"dashboard",icon:<IBar size={18}/>,label:"Paneli kryesor"},
+            {id:"stock",icon:<IBox size={18}/>,label:"Inventari"},
+            {id:"movements",icon:<ITruck size={18}/>,label:"Lëvizjet"},
+            {id:"alerts",icon:<IWarn size={18}/>,label:"Alarmet",badge:alertCount},
+            {id:"logs",icon:<IClip size={18}/>,label:"Gjurmueshmëria"},
+            ...(isAdmin?[{id:"team",icon:<IUsers size={18}/>,label:"Ekipi"}]:[]),
+          ].map(n=>(
+            <button key={n.id} onClick={()=>setTab(n.id)} className={`nb ${tab===n.id?"a":""}`}>{n.icon}<span style={{flex:1}}>{n.label}</span>{n.badge>0&&<span style={{fontSize:11,fontWeight:700,background:"#ef4444",color:"white",padding:"1px 7px",borderRadius:10}}>{n.badge}</span>}</button>
+          ))}
+          <div style={{flex:1}}/>
+          <div style={{padding:"12px 20px",borderTop:"1px solid #1e2e22"}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+              <div style={{width:36,height:36,borderRadius:9,background:`${user.color}18`,color:user.color,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:13,fontFamily:"'JetBrains Mono'"}}>{user.ini}</div>
+              <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14}}>{user.name}</div><div style={{fontSize:11,color:user.color,fontWeight:600}}>{isAdmin&&"🛡 "}{user.role}</div></div>
+            </div>
+            <button onClick={()=>setUser(null)} style={{width:"100%",padding:"8px 0",borderRadius:8,border:"1px solid #2a3a30",background:"transparent",color:"#8fa898",cursor:"pointer",fontFamily:"'DM Sans'",fontSize:13,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><ILog size={14}/> Dil</button>
+          </div>
+        </nav>
+
+        <main style={{flex:1,padding:"24px 32px",overflowY:"auto",maxHeight:"100vh"}}>
+          <div style={{display:"flex",justifyContent:"flex-end",marginBottom:20,position:"relative"}}>
+            <button onClick={()=>{setShowNotifs(!showNotifs);if(!showNotifs)markAllRead();}} style={{position:"relative",background:"#111a14",border:"1px solid #1e2e22",borderRadius:10,padding:"8px 12px",cursor:"pointer",color:"#8fa898",display:"flex",alignItems:"center",gap:6,fontFamily:"'DM Sans'",fontSize:13}}>
+              <IBell size={16} style={unreadNotifs>0?{animation:"bellShake 0.5s ease"}:{}}/> Njoftimet
+              {unreadNotifs>0&&<span style={{position:"absolute",top:-4,right:-4,width:18,height:18,borderRadius:9,background:"#ef4444",color:"white",fontSize:10,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>{unreadNotifs}</span>}
+            </button>
+            {showNotifs&&(
+              <div className="si" style={{position:"absolute",top:44,right:0,width:380,background:"#111a14",border:"1px solid #1e2e22",borderRadius:14,boxShadow:"0 20px 50px rgba(0,0,0,0.5)",zIndex:30,maxHeight:400,overflow:"auto"}}>
+                <div style={{padding:"14px 16px",borderBottom:"1px solid #1e2e22",display:"flex",justifyContent:"space-between"}}><span style={{fontWeight:700}}>Njoftimet</span><button onClick={()=>setShowNotifs(false)} style={{background:"none",border:"none",cursor:"pointer",color:"#5c7a65"}}><IX size={16}/></button></div>
+                {notifs.length===0?<div style={{padding:30,textAlign:"center",color:"#3d5a45"}}>Asnjë njoftim</div>:notifs.slice(0,15).map(n=>(
+                  <div key={n.id} style={{padding:"12px 16px",borderBottom:"1px solid #1a2820",fontSize:13}}><div style={{color:n.type==="danger"?"#ef4444":n.type==="warning"?"#f59e0b":"#8fa898",fontWeight:500}}>{n.msg}</div><div style={{fontSize:11,color:"#3d5a45",marginTop:4}}>{n.date}</div></div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {tab==="dashboard"&&(
+            <div className="fu">
+              <h1 style={{fontSize:28,fontWeight:800,marginBottom:4}}>Përshëndetje, {user.name} 👋</h1>
+              <p style={{color:"#5c7a65",marginBottom:28,fontSize:14}}>Pamja e përgjithshme e inventarit tuaj</p>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:14,marginBottom:28}}>
+                {[
+                  {label:"Referenca",val:stats.totalRef,icon:<IClip size={20}/>,c:"#22c55e",bg:"rgba(34,197,94,0.08)"},
+                  {label:"Stok i ulët",val:stats.low.length,icon:<IWarn size={20}/>,c:"#f59e0b",bg:"rgba(245,158,11,0.08)"},
+                  {label:"Mungesa",val:stats.out.length,icon:<IWarn size={20}/>,c:"#ef4444",bg:"rgba(239,68,68,0.08)"},
+                  {label:"Vlera blerjes",val:`${fmt(stats.valBuy)} €`,icon:<IEuro size={20}/>,c:"#06b6d4",bg:"rgba(6,182,212,0.08)"},
+                  {label:"Vlera shitjes",val:`${fmt(stats.valSell)} €`,icon:<IEuro size={20}/>,c:"#a78bfa",bg:"rgba(167,139,250,0.08)"},
+                  {label:"Klientët",val:clients.length,icon:<IUsers size={20}/>,c:"#ec4899",bg:"rgba(236,72,153,0.08)"},
+                ].map((k,i)=>(
+                  <div key={i} className="fu" style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,padding:"18px 20px",animationDelay:`${i*0.05}s`}}>
+                    <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><div style={{width:36,height:36,borderRadius:8,background:k.bg,display:"flex",alignItems:"center",justifyContent:"center",color:k.c}}>{k.icon}</div><span style={{fontSize:11,fontWeight:600,textTransform:"uppercase",letterSpacing:0.5,color:"#5c7a65"}}>{k.label}</span></div>
+                    <div style={{fontSize:24,fontWeight:800,fontFamily:"'JetBrains Mono'",color:k.c}}>{k.val}</div>
+                  </div>
+                ))}
+              </div>
+              {alertCount>0&&(<div className="fu" style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,padding:20,marginBottom:16}}>
+                <h3 style={{fontSize:15,fontWeight:700,marginBottom:14,display:"flex",alignItems:"center",gap:8}}><IWarn size={18} style={{color:"#f59e0b"}}/> Alarmet</h3>
+                {[...stats.out,...stats.low].slice(0,5).map(p=>{const s=st(p);return(<div key={p.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #1e2e22"}}><div><span style={{fontWeight:600,fontSize:14}}>{p.name}</span><span style={{color:"#3d5a45",fontSize:12,marginLeft:8}}>{p.pcs} copë{p.unitType!=="copë"?` = ${fmt(totalVol(p))} ${p.unitType}`:""}</span></div><span className="badge" style={{color:s.c,background:s.bg}}>{s.l}</span></div>);})}
+              </div>)}
+            </div>
+          )}
+
+          {tab==="stock"&&(
+            <div className="fu">
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22,flexWrap:"wrap",gap:12}}>
+                <div><h1 style={{fontSize:28,fontWeight:800,marginBottom:2}}>Inventari</h1><p style={{color:"#5c7a65",fontSize:14}}>{products.length} referencë</p></div>
+                <div style={{display:"flex",gap:10}}>
+                  <button onClick={()=>exportStock(products)} style={{display:"flex",alignItems:"center",gap:6,padding:"10px 18px",borderRadius:10,border:"1px solid #22c55e",background:"rgba(34,197,94,0.08)",color:"#22c55e",cursor:"pointer",fontFamily:"'DM Sans'",fontSize:13,fontWeight:600}}><IFile/> Eksporto Excel</button>
+                  {isAdmin&&<button onClick={openAdd} style={{display:"flex",alignItems:"center",gap:6,padding:"10px 20px",borderRadius:10,border:"none",cursor:"pointer",background:"linear-gradient(135deg,#22c55e,#16a34a)",color:"white",fontFamily:"'DM Sans'",fontSize:14,fontWeight:600}}><IPlus size={16}/> Shto</button>}
+                </div>
+              </div>
+              <div style={{display:"flex",gap:12,marginBottom:18,flexWrap:"wrap"}}>
+                <div style={{position:"relative",flex:1,minWidth:200}}><div style={{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",color:"#3d5a45"}}><ISearch/></div><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Kërko..." style={{paddingLeft:36}}/></div>
+                <select value={catFilter} onChange={e=>setCatFilter(e.target.value)} style={{width:"auto",minWidth:150}}><option>Të gjitha</option>{CATS.map(c=><option key={c}>{c}</option>)}</select>
+              </div>
+              <div style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,overflow:"hidden"}}>
+                <div style={{display:"grid",gridTemplateColumns:"2fr 0.9fr 1.5fr 0.8fr 0.8fr 0.6fr 100px",padding:"12px 20px",borderBottom:"1px solid #1e2e22",fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,color:"#3d5a45"}}>
+                  <span>Produkti</span><span>Kategoria</span><span>Stoku (copë / vëllim)</span><span>Ç. Blerjes</span><span>Ç. Shitjes</span><span>Statusi</span><span style={{textAlign:"center"}}>Veprimet</span>
+                </div>
+                {filtered.length===0&&<div style={{padding:40,textAlign:"center",color:"#3d5a45"}}>Asnjë produkt</div>}
+                {filtered.map((p,i)=>{const s=st(p);const pct=Math.min(100,p.minPcs>0?(p.pcs/(p.minPcs*3))*100:p.pcs>0?100:0);return(
+                  <div key={p.id} className="rh fu" style={{display:"grid",gridTemplateColumns:"2fr 0.9fr 1.5fr 0.8fr 0.8fr 0.6fr 100px",padding:"13px 20px",alignItems:"center",borderBottom:"1px solid #1a2820",animationDelay:`${i*0.03}s`}}>
+                    <div><div style={{fontWeight:600,fontSize:14}}>{p.name}</div><div style={{fontSize:11,color:"#3d5a45"}}>{p.unitType!=="copë"?`${fmt(p.unitVol)} ${p.unitType} / copë`:"me copë"}</div></div>
+                    <span style={{fontSize:11,background:"#1a2820",padding:"3px 10px",borderRadius:6,color:"#8fa898",width:"fit-content"}}>{p.category}</span>
+                    <div>
+                      <div style={{fontFamily:"'JetBrains Mono'",fontWeight:600,fontSize:14,marginBottom:2}}>{p.pcs} <span style={{fontSize:11,color:"#5c7a65"}}>copë</span>{p.unitType!=="copë"&&<span style={{fontSize:12,color:"#06b6d4",marginLeft:8}}>{fmt(totalVol(p))} {p.unitType}</span>}</div>
+                      <div style={{fontSize:10,color:"#3d5a45",marginBottom:3}}>min. {p.minPcs} copë</div>
+                      <div style={{height:4,background:"#1e2e22",borderRadius:2,overflow:"hidden"}}><div style={{height:"100%",borderRadius:2,width:`${pct}%`,background:s.c,transition:"width 0.4s"}}/></div>
+                    </div>
+                    <span style={{fontFamily:"'JetBrains Mono'",fontSize:13}}>{fmt(p.priceBuy)} €</span>
+                    <span style={{fontFamily:"'JetBrains Mono'",fontSize:13}}>{fmt(p.priceSell)} €</span>
+                    <span className="badge" style={{color:s.c,background:s.bg}}>{s.l}</span>
+                    <div style={{display:"flex",gap:4,justifyContent:"center"}}>
+                      <button className="ab" title="Detaje" onClick={()=>setViewProduct(p)}><IEye/></button>
+                      <button className="ab" title="Lëvizje" onClick={()=>openMove(p)}><IDown/></button>
+                      {isAdmin&&<button className="ab" title="Modifiko" onClick={()=>openEdit(p)}><IEdit/></button>}
+                      {isAdmin&&<button className="ab dg" title="Fshi" onClick={()=>setConfirmDel(p)}><ITrash/></button>}
+                    </div>
+                  </div>
+                );})}
+              </div>
+            </div>
+          )}
+
+          {tab==="movements"&&(
+            <div className="fu">
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4,flexWrap:"wrap",gap:12}}>
+                <h1 style={{fontSize:28,fontWeight:800}}>Lëvizjet</h1>
+                <button onClick={()=>exportExcel(movements,mvClientFilter,products)} style={{display:"flex",alignItems:"center",gap:6,padding:"10px 18px",borderRadius:10,border:"1px solid #22c55e",background:"rgba(34,197,94,0.08)",color:"#22c55e",cursor:"pointer",fontFamily:"'DM Sans'",fontSize:13,fontWeight:600}}>
+                  <IFile/> Eksporto Excel {mvClientFilter?`(${mvClientFilter})`:"(Gjithçka)"}
+                </button>
+              </div>
+              <p style={{color:"#5c7a65",marginBottom:18,fontSize:14}}>Historiku i hyrjeve dhe daljeve</p>
+              <div style={{display:"flex",gap:12,marginBottom:18,flexWrap:"wrap",alignItems:"center"}}>
+                <span style={{fontSize:12,color:"#5c7a65",fontWeight:600}}>Filtro sipas klientit:</span>
+                <select value={mvClientFilter} onChange={e=>setMvClientFilter(e.target.value)} style={{width:"auto",minWidth:180}}>
+                  <option value="">Të gjithë klientët</option>
+                  {clients.map(c=><option key={c} value={c}>{c}</option>)}
+                </select>
+                {mvClientFilter&&<button onClick={()=>setMvClientFilter("")} style={{background:"none",border:"none",color:"#ef4444",cursor:"pointer",fontSize:12,fontFamily:"'DM Sans'"}}>✕ Rivendos</button>}
+              </div>
+              {filteredMovements.length===0?(<div style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,padding:"60px 20px",textAlign:"center",color:"#3d5a45"}}><ITruck size={36} style={{marginBottom:12,opacity:0.4}}/><p>Asnjë lëvizje</p></div>):(
+                <div style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,overflow:"hidden"}}>
+                  <div style={{display:"grid",gridTemplateColumns:"1.6fr 0.7fr 0.6fr 0.9fr 1.1fr 1fr 0.8fr 1fr",padding:"12px 20px",borderBottom:"1px solid #1e2e22",fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,color:"#3d5a45"}}><span>Produkti</span><span>Lloji</span><span>Copë</span><span>Vëllimi</span><span>Klienti</span><span>Shënim</span><span>Nga</span><span>Data</span></div>
+                  {filteredMovements.map((m,i)=>(
+                    <div key={m.id} className="fu rh" style={{display:"grid",gridTemplateColumns:"1.6fr 0.7fr 0.6fr 0.9fr 1.1fr 1fr 0.8fr 1fr",padding:"12px 20px",borderBottom:"1px solid #1a2820",alignItems:"center",animationDelay:`${i*0.02}s`}}>
+                      <span style={{fontWeight:600,fontSize:14}}>{m.product}</span>
+                      <span style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:12,fontWeight:700,color:m.type==="in"?"#22c55e":"#ef4444"}}>{m.type==="in"?<IDown size={13}/>:<IUp size={13}/>}{m.type==="in"?"Hyrje":"Dalje"}</span>
+                      <span style={{fontFamily:"'JetBrains Mono'",fontWeight:600,fontSize:13,color:m.type==="in"?"#22c55e":"#ef4444"}}>{m.type==="in"?"+":"−"}{m.pcs}</span>
+                      <span style={{fontFamily:"'JetBrains Mono'",fontSize:12,color:"#06b6d4"}}>{m.totalVol?`${fmt(m.totalVol)} ${m.volUnit}`:"—"}</span>
+                      <span style={{fontSize:13,fontWeight:m.client?600:400,color:m.client?"#ec4899":"#3d5a45"}}>{m.client||"—"}</span>
+                      <span style={{fontSize:12,color:"#8fa898"}}>{m.note||"—"}</span>
+                      <span style={{fontSize:12,fontWeight:600,color:"#8fa898"}}>{m.user}</span>
+                      <span style={{fontSize:11,color:"#3d5a45"}}>{m.date}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab==="alerts"&&(
+            <div className="fu">
+              <h1 style={{fontSize:28,fontWeight:800,marginBottom:28}}>Alarmet</h1>
+              {alertCount===0?(<div style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,padding:"60px 20px",textAlign:"center"}}><div style={{fontSize:40,marginBottom:12}}>✓</div><p style={{fontSize:16,fontWeight:600,color:"#22c55e"}}>Gjithçka në rregull</p></div>):(
+                <div style={{display:"flex",flexDirection:"column",gap:12}}>
+                  {stats.out.map(p=>(<div key={p.id} style={{background:"#111a14",border:"1px solid #ef4444",borderRadius:12,padding:"16px 20px",borderLeft:"4px solid #ef4444",display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><div style={{fontWeight:700,fontSize:15}}>{p.name}</div><div style={{fontSize:13,color:"#ef4444",fontWeight:600}}>⚠ MUNGON NË STOK</div></div><button onClick={()=>openMove(p)} style={{padding:"8px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"#ef4444",color:"white",fontFamily:"'DM Sans'",fontSize:13,fontWeight:600}}>Rifurnizo</button></div>))}
+                  {stats.low.map(p=>(<div key={p.id} style={{background:"#111a14",border:"1px solid #f59e0b",borderRadius:12,padding:"16px 20px",borderLeft:"4px solid #f59e0b",display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><div style={{fontWeight:700,fontSize:15}}>{p.name}</div><div style={{fontSize:13,color:"#f59e0b",fontWeight:600}}>Stok i ulët: {p.pcs} copë{p.unitType!=="copë"?` (${fmt(totalVol(p))} ${p.unitType})`:""} — min. {p.minPcs}</div></div><button onClick={()=>openMove(p)} style={{padding:"8px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"#f59e0b",color:"#111",fontFamily:"'DM Sans'",fontSize:13,fontWeight:600}}>Rifurnizo</button></div>))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab==="logs"&&(
+            <div className="fu">
+              <h1 style={{fontSize:28,fontWeight:800,marginBottom:28}}>Gjurmueshmëria</h1>
+              {logs.length===0?(<div style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,padding:"60px 20px",textAlign:"center",color:"#3d5a45"}}><p>Asnjë aktivitet</p></div>):(
+                <div style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,overflow:"hidden"}}>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 1.2fr 2.5fr 1.2fr",padding:"12px 20px",borderBottom:"1px solid #1e2e22",fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,color:"#3d5a45"}}><span>Përdoruesi</span><span>Veprimi</span><span>Detaji</span><span>Data</span></div>
+                  {logs.map((l,i)=>{const m=members.find(x=>x.name===l.user);return(
+                    <div key={l.id} className="fu rh" style={{display:"grid",gridTemplateColumns:"1fr 1.2fr 2.5fr 1.2fr",padding:"12px 20px",borderBottom:"1px solid #1a2820",alignItems:"center",animationDelay:`${i*0.02}s`}}>
+                      <div style={{display:"flex",alignItems:"center",gap:8}}>{m&&<div style={{width:26,height:26,borderRadius:6,background:`${m.color}18`,color:m.color,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:10,fontFamily:"'JetBrains Mono'"}}>{m.ini}</div>}<span style={{fontWeight:600,fontSize:13}}>{l.user}</span></div>
+                      <span style={{fontSize:12,fontWeight:600,color:"#22c55e"}}>{l.action}</span>
+                      <span style={{fontSize:13,color:"#8fa898"}}>{l.detail}</span>
+                      <span style={{fontSize:12,color:"#3d5a45"}}>{l.date}</span>
+                    </div>
+                  );})}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab==="team"&&isAdmin&&(
+            <div className="fu">
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22}}>
+                <h1 style={{fontSize:28,fontWeight:800}}>Ekipi</h1>
+                <button onClick={()=>{setMemberForm({name:"",pin:"",role:"punonjës"});setModal("member");}} style={{display:"flex",alignItems:"center",gap:6,padding:"10px 20px",borderRadius:10,border:"none",cursor:"pointer",background:"linear-gradient(135deg,#22c55e,#16a34a)",color:"white",fontFamily:"'DM Sans'",fontSize:14,fontWeight:600}}><IPlus size={16}/> Shto</button>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:14}}>
+                {members.map((m,i)=>(
+                  <div key={m.id} className="fu" style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:12,padding:20,display:"flex",alignItems:"center",gap:14,animationDelay:`${i*0.04}s`}}>
+                    <div style={{width:50,height:50,borderRadius:12,background:`${m.color}18`,color:m.color,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:18,fontFamily:"'JetBrains Mono'"}}>{m.ini}</div>
+                    <div style={{flex:1}}><div style={{fontWeight:700,fontSize:16}}>{m.name}</div><div style={{fontSize:12,color:m.color,fontWeight:600}}>{m.role==="admin"&&"🛡 "}{m.role}</div><div style={{fontSize:11,color:"#3d5a45",fontFamily:"'JetBrains Mono'"}}>PIN: {m.pin}</div></div>
+                    {m.id!==user.id&&<button className="ab dg" onClick={()=>removeMember(m.id)}><ITrash/></button>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {(modal==="add"||modal==="edit")&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}} onClick={()=>setModal(null)}>
+          <div className="si" onClick={e=>e.stopPropagation()} style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:16,padding:28,width:"90%",maxWidth:500,boxShadow:"0 25px 60px rgba(0,0,0,0.5)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:22}}><h3 style={{fontSize:18,fontWeight:700}}>{modal==="add"?"Produkt i ri":"Modifiko"}</h3><button onClick={()=>setModal(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#5c7a65"}}><IX size={20}/></button></div>
+            <div style={{display:"flex",flexDirection:"column",gap:14}}>
+              <div><Label>Emri i produktit</Label><input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="p.sh: Poutre bois 24/8"/></div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                <div><Label>Kategoria</Label><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{CATS.map(c=><option key={c}>{c}</option>)}</select></div>
+                <div><Label>Lloji i njësisë</Label><select value={form.unitType} onChange={e=>setForm({...form,unitType:e.target.value})}>{UTYPES.map(u=><option key={u}>{u}</option>)}</select></div>
+              </div>
+              {form.unitType!=="copë"&&(
+                <div style={{background:"#0c110e",border:"1px solid #2a3a30",borderRadius:10,padding:"14px 16px"}}>
+                  <Label>Vëllimi për copë ({form.unitType})</Label>
+                  <input type="number" step="0.001" value={form.unitVol} onChange={e=>setForm({...form,unitVol:e.target.value})} placeholder={`p.sh: 0.25 ${form.unitType}`}/>
+                  <p style={{fontSize:11,color:"#3d5a45",marginTop:6}}>Çdo copë = {fmt(Number(form.unitVol)||0)} {form.unitType}</p>
+                </div>
+              )}
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                <div><Label>Sasia në stok (copë)</Label><input type="number" step="1" min="0" value={form.pcs} onChange={e=>setForm({...form,pcs:e.target.value})}/></div>
+                <div><Label>Stoku minimal (copë)</Label><input type="number" step="1" min="0" value={form.minPcs} onChange={e=>setForm({...form,minPcs:e.target.value})}/></div>
+              </div>
+              {form.unitType!=="copë"&&Number(form.pcs)>0&&Number(form.unitVol)>0&&(
+                <div style={{background:"rgba(6,182,212,0.08)",borderRadius:8,padding:"10px 14px",fontSize:13,color:"#06b6d4",fontWeight:600}}>
+                  📦 {form.pcs} copë × {fmt(Number(form.unitVol))} {form.unitType} = <strong>{fmt(Number(form.pcs)*Number(form.unitVol))} {form.unitType}</strong> total
+                </div>
+              )}
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                <div><Label>Çmimi blerjes / copë (€)</Label><input type="number" step="0.01" value={form.priceBuy} onChange={e=>setForm({...form,priceBuy:e.target.value})}/></div>
+                <div><Label>Çmimi shitjes / copë (€)</Label><input type="number" step="0.01" value={form.priceSell} onChange={e=>setForm({...form,priceSell:e.target.value})}/></div>
+              </div>
+              <button className="gb" onClick={saveProduct} style={{background:"linear-gradient(135deg,#22c55e,#16a34a)",marginTop:4}}>{modal==="add"?"✓ Shto":"✓ Ruaj"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal==="move"&&selected&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}} onClick={()=>setModal(null)}>
+          <div className="si" onClick={e=>e.stopPropagation()} style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:16,padding:28,width:"90%",maxWidth:440,boxShadow:"0 25px 60px rgba(0,0,0,0.5)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:22}}><h3 style={{fontSize:18,fontWeight:700}}>Lëvizje stoku</h3><button onClick={()=>setModal(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#5c7a65"}}><IX size={20}/></button></div>
+            <div style={{background:"#1a2820",borderRadius:10,padding:"14px 16px",marginBottom:18}}>
+              <div style={{fontWeight:700,fontSize:15}}>{selected.name}</div>
+              <div style={{fontSize:13,color:"#8fa898",marginTop:2}}>Stoku: <strong style={{fontFamily:"'JetBrains Mono'",color:"#e8efe9"}}>{selected.pcs} copë</strong>{selected.unitType!=="copë"&&<span style={{color:"#06b6d4",marginLeft:8}}>= {fmt(totalVol(selected))} {selected.unitType}</span>}</div>
+              <div style={{fontSize:11,color:"#3d5a45",marginTop:4}}>Operatori: {user.name}</div>
+            </div>
+            <div style={{display:"flex",gap:8,marginBottom:16}}>
+              {[{t:"in",l:"Hyrje",i:<IDown size={15}/>,c:"#22c55e"},{t:"out",l:"Dalje",i:<IUp size={15}/>,c:"#ef4444"}].map(b=>(
+                <button key={b.t} onClick={()=>setMoveType(b.t)} style={{flex:1,padding:10,borderRadius:10,border:"2px solid",borderColor:moveType===b.t?b.c:"#1e2e22",background:moveType===b.t?`${b.c}18`:"transparent",color:moveType===b.t?b.c:"#5c7a65",fontWeight:600,cursor:"pointer",fontFamily:"'DM Sans'",fontSize:14,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>{b.i} {b.l}</button>
+              ))}
+            </div>
+            <div style={{marginBottom:12}}><Label>Numri i copëve</Label><input type="number" step="1" min="1" value={moveQty} onChange={e=>setMoveQty(e.target.value)} placeholder="p.sh: 5"/></div>
+            {selected.unitType!=="copë"&&Number(moveQty)>0&&(
+              <div style={{background:"rgba(6,182,212,0.08)",borderRadius:8,padding:"10px 14px",fontSize:13,color:"#06b6d4",fontWeight:600,marginBottom:12}}>
+                {moveType==="in"?"📥":"📤"} {moveQty} copë × {fmt(selected.unitVol)} {selected.unitType} = <strong>{fmt(Number(moveQty)*selected.unitVol)} {selected.unitType}</strong>
+              </div>
+            )}
+            {moveType==="out"&&(
+              <div style={{marginBottom:12}}>
+                <Label>Klienti</Label>
+                <input value={moveClient} onChange={e=>setMoveClient(e.target.value)} placeholder="Emri i klientit" list="client-list"/>
+                <datalist id="client-list">{clients.map(c=><option key={c} value={c}/>)}</datalist>
+              </div>
+            )}
+            <div style={{marginBottom:18}}><Label>Shënim</Label><input value={moveNote} onChange={e=>setMoveNote(e.target.value)} placeholder="p.sh: Kantier, Dërgesë..."/></div>
+            <button className="gb" onClick={doMove} style={{background:moveType==="in"?"linear-gradient(135deg,#22c55e,#16a34a)":"linear-gradient(135deg,#ef4444,#dc2626)"}}>Konfirmo lëvizjen</button>
+          </div>
+        </div>
+      )}
+
+      {modal==="member"&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}} onClick={()=>setModal(null)}>
+          <div className="si" onClick={e=>e.stopPropagation()} style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:16,padding:28,width:"90%",maxWidth:400,boxShadow:"0 25px 60px rgba(0,0,0,0.5)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:22}}><h3 style={{fontSize:18,fontWeight:700}}>Anëtar i ri</h3><button onClick={()=>setModal(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#5c7a65"}}><IX size={20}/></button></div>
+            <div style={{display:"flex",flexDirection:"column",gap:14}}>
+              <div><Label>Emri</Label><input value={memberForm.name} onChange={e=>setMemberForm({...memberForm,name:e.target.value})} placeholder="Emri"/></div>
+              <div><Label>Kodi PIN</Label><input type="text" maxLength={4} value={memberForm.pin} onChange={e=>setMemberForm({...memberForm,pin:e.target.value.replace(/\D/g,"")})} placeholder="1234" style={{letterSpacing:8,textAlign:"center"}}/></div>
+              <div><Label>Roli</Label><select value={memberForm.role} onChange={e=>setMemberForm({...memberForm,role:e.target.value})}><option value="punonjës">Punonjës</option><option value="admin">Admin</option></select></div>
+              <button className="gb" onClick={addMember} style={{background:"linear-gradient(135deg,#22c55e,#16a34a)"}}>✓ Shto</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmDel&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}} onClick={()=>setConfirmDel(null)}>
+          <div className="si" onClick={e=>e.stopPropagation()} style={{background:"#111a14",border:"1px solid #ef4444",borderRadius:16,padding:28,width:"90%",maxWidth:380,textAlign:"center"}}>
+            <div style={{width:48,height:48,borderRadius:12,background:"rgba(239,68,68,0.1)",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",color:"#ef4444"}}><ITrash size={22}/></div>
+            <h3 style={{fontSize:17,fontWeight:700,marginBottom:8}}>Fshi?</h3>
+            <p style={{fontSize:14,color:"#8fa898",marginBottom:20}}><strong style={{color:"#e8efe9"}}>{confirmDel.name}</strong></p>
+            <div style={{display:"flex",gap:10}}>
+              <button onClick={()=>setConfirmDel(null)} style={{flex:1,padding:"10px 0",borderRadius:8,border:"1px solid #1e2e22",background:"transparent",color:"#e8efe9",cursor:"pointer",fontFamily:"'DM Sans'",fontSize:14}}>Anulo</button>
+              <button onClick={()=>doDelete(confirmDel.id)} style={{flex:1,padding:"10px 0",borderRadius:8,border:"none",background:"#ef4444",color:"white",cursor:"pointer",fontFamily:"'DM Sans'",fontSize:14,fontWeight:600}}>Fshi</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewProduct&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50}} onClick={()=>setViewProduct(null)}>
+          <div className="si" onClick={e=>e.stopPropagation()} style={{background:"#111a14",border:"1px solid #1e2e22",borderRadius:16,padding:28,width:"90%",maxWidth:520,maxHeight:"80vh",overflow:"auto"}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:22}}><h3 style={{fontSize:18,fontWeight:700}}>Kartela e produktit</h3><button onClick={()=>setViewProduct(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#5c7a65"}}><IX size={20}/></button></div>
+            {(()=>{const p=viewProduct;const s=st(p);return(<>
+              <div style={{background:"#1a2820",borderRadius:10,padding:"16px 18px",marginBottom:18}}>
+                <div style={{display:"flex",justifyContent:"space-between"}}>
+                  <div><div style={{fontWeight:800,fontSize:20,marginBottom:6}}>{p.name}</div><div style={{display:"flex",gap:8}}><span className="badge" style={{background:"#111a14",color:"#8fa898"}}>{p.category}</span><span className="badge" style={{color:s.c,background:s.bg}}>{s.l}</span></div></div>
+                  <div style={{textAlign:"right"}}><div style={{fontFamily:"'JetBrains Mono'",fontSize:28,fontWeight:800,color:s.c}}>{p.pcs}</div><div style={{fontSize:12,color:"#5c7a65"}}>copë</div>{p.unitType!=="copë"&&<div style={{fontSize:14,color:"#06b6d4",fontFamily:"'JetBrains Mono'",fontWeight:600,marginTop:4}}>{fmt(totalVol(p))} {p.unitType}</div>}</div>
+                </div>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:p.unitType!=="copë"?"1fr 1fr 1fr 1fr":"1fr 1fr 1fr",gap:10,marginBottom:20}}>
+                {p.unitType!=="copë"&&<div style={{background:"#0c110e",borderRadius:8,padding:12,textAlign:"center"}}><div style={{fontSize:10,color:"#5c7a65",textTransform:"uppercase",marginBottom:4}}>Vël./copë</div><div style={{fontFamily:"'JetBrains Mono'",fontWeight:700,fontSize:14,color:"#06b6d4"}}>{fmt(p.unitVol)} {p.unitType}</div></div>}
+                <div style={{background:"#0c110e",borderRadius:8,padding:12,textAlign:"center"}}><div style={{fontSize:10,color:"#5c7a65",textTransform:"uppercase",marginBottom:4}}>Min.</div><div style={{fontFamily:"'JetBrains Mono'",fontWeight:700,fontSize:14}}>{p.minPcs} copë</div></div>
+                <div style={{background:"#0c110e",borderRadius:8,padding:12,textAlign:"center"}}><div style={{fontSize:10,color:"#5c7a65",textTransform:"uppercase",marginBottom:4}}>Ç. Blerjes</div><div style={{fontFamily:"'JetBrains Mono'",fontWeight:700,fontSize:14,color:"#06b6d4"}}>{fmt(p.priceBuy)} €</div></div>
+                <div style={{background:"#0c110e",borderRadius:8,padding:12,textAlign:"center"}}><div style={{fontSize:10,color:"#5c7a65",textTransform:"uppercase",marginBottom:4}}>Ç. Shitjes</div><div style={{fontFamily:"'JetBrains Mono'",fontWeight:700,fontSize:14,color:"#a78bfa"}}>{fmt(p.priceSell)} €</div></div>
+              </div>
+              <h4 style={{fontSize:14,fontWeight:700,marginBottom:10}}>Lëvizjet e fundit</h4>
+              {pMvs.length===0?<div style={{textAlign:"center",color:"#3d5a45",padding:20}}>Asnjë lëvizje</div>:pMvs.slice(0,10).map(m=>(
+                <div key={m.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #1e2e22",fontSize:13}}>
+                  <div style={{display:"flex",alignItems:"center",gap:8}}>
+                    <div style={{width:22,height:22,borderRadius:5,display:"flex",alignItems:"center",justifyContent:"center",background:m.type==="in"?"rgba(34,197,94,0.1)":"rgba(239,68,68,0.1)",color:m.type==="in"?"#22c55e":"#ef4444"}}>{m.type==="in"?<IDown size={11}/>:<IUp size={11}/>}</div>
+                    <span style={{fontFamily:"'JetBrains Mono'",fontWeight:600,color:m.type==="in"?"#22c55e":"#ef4444"}}>{m.type==="in"?"+":"−"}{m.pcs} copë</span>
+                    {m.totalVol>0&&<span style={{color:"#06b6d4",fontSize:12}}>({fmt(m.totalVol)} {m.volUnit})</span>}
+                    {m.client&&<span style={{color:"#ec4899",fontSize:12}}>→ {m.client}</span>}
+                  </div>
+                  <div style={{textAlign:"right"}}><div style={{fontWeight:600,fontSize:12}}>{m.user}</div><div style={{color:"#3d5a45",fontSize:11}}>{m.date}</div></div>
+                </div>
+              ))}
+            </>);})()}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.render(<App/>, document.getElementById("root"));
+</script>
+</body>
+</html>
